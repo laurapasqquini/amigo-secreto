@@ -131,6 +131,10 @@
       <textarea id="regras" class="short" placeholder="Maria Silva x João Souza"></textarea>
       <p class="hint">Uma regra por linha, com “x” entre os nomes. Vale nos dois sentidos.</p>
 
+      <label for="desejos">O que cada um quer ganhar <small>(opcional — aparece no link de quem tirou a pessoa)</small></label>
+      <textarea id="desejos" class="short" placeholder="Adriana: perfume ou livro&#10;João Paulo: camisa de time, tamanho M"></textarea>
+      <p class="hint">Uma pessoa por linha: “Nome: o que quer”. Pode deixar em branco e preencher depois do sorteio.</p>
+
       <label class="check"><input type="checkbox" id="semTroca" checked>
         <span>Evitar “A tirou B e B tirou A” (quando tem 4 ou mais pessoas)</span></label>
     </div>
@@ -154,6 +158,14 @@
     </div>
 
     <div class="card" id="lista"></div>
+
+    <div class="card">
+      <h2>O que cada um quer ganhar</h2>
+      <textarea id="desejos2" class="short" style="min-height:120px" placeholder="Adriana: perfume ou livro&#10;João Paulo: camisa de time, tamanho M"></textarea>
+      <p class="hint">Uma pessoa por linha: “Nome: o que quer”. Ao salvar, quem tirou alguém que mudou volta a aparecer como “não enviado”: mande o link de novo (o link antigo continua mostrando o nome certo, só sem a dica nova).</p>
+      <div class="tools"><button id="btnDesejos">Salvar desejos</button></div>
+      <div id="msgDesejos" class="msg hidden"></div>
+    </div>
 
     <div class="card">
       <h2>Outras opções</h2>
@@ -184,6 +196,7 @@
     <div id="rvResultado" class="hidden result">
       <p class="tirou">Você tirou</p>
       <div class="nome" id="rvNome"></div>
+      <div class="detalhes hidden" id="rvDesejo"></div>
       <div class="detalhes hidden" id="rvDetalhes"></div>
       <p class="segredo">🤫 Segredo! Não conta pra ninguém.</p>
       <p class="again">Se fechar a página, é só abrir o link de novo pra ver outra vez.</p>
@@ -280,6 +293,18 @@
     }
     return -1;
   }
+  function lerDesejos(texto, pessoas){
+    const mapa = new Map(), erros = [];
+    texto.split('\n').map(l=>l.trim().replace(/^\d+\s*[.)]\s+/,'')).filter(Boolean).forEach(l=>{
+      const m = l.match(/^(.*?)\s*(?::|\s[-–]\s)\s*(.+)$/);
+      if(!m){ erros.push(`Desejo “${l}”: use “Nome: o que quer ganhar”.`); return; }
+      const k = achar(pessoas, m[1]);
+      if(k === -1) erros.push(`Desejos: não achei “${m[1]}” nos participantes.`);
+      else if(k === -2) erros.push(`Desejos: “${m[1]}” combina com mais de uma pessoa. Escreva o nome completo.`);
+      else mapa.set(k, m[2].trim());
+    });
+    return {mapa, erros};
+  }
   function lerRegras(texto, pessoas){
     const proibido = new Set(), erros = [];
     texto.split('\n').map(l=>l.trim()).filter(Boolean).forEach(linha=>{
@@ -321,7 +346,9 @@
   }
   function linkDe(estado, i){
     const p = estado.pessoas[i];
-    const dados = {e: estado.titulo, d: estado.detalhes, n: p.nome, t: estado.pessoas[p.tirou].nome};
+    const alvo = estado.pessoas[p.tirou];
+    const dados = {e: estado.titulo, d: estado.detalhes, n: p.nome, t: alvo.nome};
+    if(alvo.desejo) dados.w = alvo.desejo;
     return estado.base + '#r=' + enc(dados);
   }
   function mensagemDe(estado, i){
@@ -393,12 +420,14 @@
       if(pessoas.length < 3) erros.push('Precisa de pelo menos 3 participantes.');
       const {proibido, erros: e2} = lerRegras($('#regras').value, pessoas);
       erros.push(...e2);
+      const {mapa, erros: e3} = lerDesejos($('#desejos').value, pessoas);
+      erros.push(...e3);
       if(erros.length){ mostrarErro(erros); return; }
       const perm = sortear(pessoas.length, proibido, $('#semTroca').checked);
       if(!perm){ mostrarErro(['Não foi possível sortear com essas regras. Tire alguma restrição e tente de novo.']); return; }
-      pessoas.forEach((p,i)=>{ p.tirou = perm[i]; p.enviado = false; });
+      pessoas.forEach((p,i)=>{ p.tirou = perm[i]; p.enviado = false; if(mapa.has(i)) p.desejo = mapa.get(i); });
       salvar({titulo, detalhes: $('#detalhes').value.trim(), base: baseUrl(), pessoas});
-      desenharResultado();
+      desenharResultado(); preencherDesejos();
       window.scrollTo({top:0, behavior:'smooth'});
     };
     $('#btnNovo').onclick = ()=>{
@@ -413,7 +442,30 @@
       e.pessoas.forEach(p=>{ const li = document.createElement('li'); li.textContent = `${p.nome} → ${e.pessoas[p.tirou].nome}`; sp.firstChild.appendChild(li); });
       sp.classList.remove('hidden');
     };
-    desenharResultado();
+    function preencherDesejos(){
+      const e = carregar(); if(!e) return;
+      $('#desejos2').value = e.pessoas.filter(p=>p.desejo).map(p=>p.nome + ': ' + p.desejo).join('\n');
+      $('#msgDesejos').classList.add('hidden');
+    }
+    $('#btnDesejos').onclick = ()=>{
+      const e = carregar(); if(!e) return;
+      const box = $('#msgDesejos');
+      const {mapa, erros} = lerDesejos($('#desejos2').value, e.pessoas);
+      if(erros.length){ box.className = 'msg err'; box.innerHTML = erros.map(x=>'• '+x.replace(/</g,'&lt;')).join('<br>'); return; }
+      const mudou = new Set();
+      e.pessoas.forEach((p,i)=>{
+        const novo = mapa.get(i) || '';
+        if((p.desejo || '') !== novo){ p.desejo = novo; mudou.add(i); }
+      });
+      let reenviar = 0;
+      e.pessoas.forEach(p=>{ if(mudou.has(p.tirou) && p.enviado){ p.enviado = false; reenviar++; } });
+      salvar(e); desenharResultado();
+      box.className = 'msg ok';
+      box.textContent = mudou.size
+        ? `Salvo. ${reenviar ? reenviar + ' pessoa(s) precisam receber o link de novo (aparecem como não enviado).' : 'Os links ainda não enviados já saem com a dica.'}`
+        : 'Nada mudou.';
+    };
+    desenharResultado(); preencherDesejos();
   }
 
   /* ---------- revelação ---------- */
@@ -428,6 +480,7 @@
         $('#rvContagem').classList.add('hidden');
         $('#rvSub').textContent = 'Seu amigo secreto é…';
         $('#rvNome').textContent = dados.t;
+        if(dados.w){ const w = $('#rvDesejo'); w.textContent = '💡 Quer ganhar: ' + dados.w; w.classList.remove('hidden'); }
         if(dados.d){ const d = $('#rvDetalhes'); d.textContent = dados.d; d.classList.remove('hidden'); }
         $('#rvResultado').classList.remove('hidden');
       };
