@@ -162,7 +162,7 @@
     <div class="card">
       <h2>O que cada um quer ganhar</h2>
       <textarea id="desejos2" class="short" style="min-height:120px" placeholder="Adriana: perfume ou livro&#10;João Paulo: camisa de time, tamanho M"></textarea>
-      <p class="hint">Uma pessoa por linha: “Nome: o que quer”. Ao salvar, quem tirou alguém que mudou volta a aparecer como “não enviado”: mande o link de novo (o link antigo continua mostrando o nome certo, só sem a dica nova).</p>
+      <p class="hint">Uma pessoa por linha: “Nome: o que quer”. Ao salvar, quem já recebeu o link e tirou alguém com desejo novo ganha um botão vermelho “Mandar a dica”: é uma mensagem curta, sem o nome, e o link que ele já tem continua valendo.</p>
       <div class="tools"><button id="btnDesejos">Salvar desejos</button></div>
       <div id="msgDesejos" class="msg hidden"></div>
     </div>
@@ -351,6 +351,14 @@
     if(alvo.desejo) dados.w = alvo.desejo;
     return estado.base + '#r=' + enc(dados);
   }
+  function mensagemDica(estado, i){
+    const p = estado.pessoas[i], alvo = estado.pessoas[p.tirou];
+    if(p.via != null){
+      const r = estado.pessoas[p.via];
+      return `Oii ${r.nome.split(' ')[0]}, tudo bem? 💡\n\nUma dica pro amigo secreto de ${p.nome}: a pessoa que ela tirou gostaria de ganhar: ${alvo.desejo}\n\n(O link que mandei antes continua valendo.)`;
+    }
+    return `Oii ${p.nome.split(' ')[0]}, tudo bem? 💡\n\nUma dica pro seu amigo secreto: a pessoa que você tirou gostaria de ganhar: ${alvo.desejo}\n\n(O link que mandei antes continua valendo, ele só não tinha essa dica.)`;
+  }
   function mensagemDe(estado, i){
     const p = estado.pessoas[i];
     if(p.via != null){
@@ -400,6 +408,15 @@
         catch(_){ prompt('Copie o link:', linkDe(e,i)); }
         setTimeout(()=>bc.textContent='Copiar link',1600);
       };
+      const alvoP = e.pessoas[p.tirou];
+      if(p.dicaPendente && alvoP.desejo){
+        const bd = document.createElement('button'); bd.className = 'red'; bd.textContent = 'Mandar a dica';
+        bd.onclick = ()=>{
+          window.open('https://wa.me/' + dest.tel + '?text=' + encodeURIComponent(mensagemDica(e,i)), '_blank', 'noopener');
+          p.dicaPendente = false; salvar(e); desenharResultado();
+        };
+        acts.insertBefore(bd, acts.firstChild);
+      }
       acts.appendChild(bw); acts.appendChild(bc);
       box.appendChild(row);
     });
@@ -457,12 +474,14 @@
         const novo = mapa.get(i) || '';
         if((p.desejo || '') !== novo){ p.desejo = novo; mudou.add(i); }
       });
-      let reenviar = 0;
-      e.pessoas.forEach(p=>{ if(mudou.has(p.tirou) && p.enviado){ p.enviado = false; reenviar++; } });
+      let pend = 0;
+      e.pessoas.forEach(p=>{
+        if(mudou.has(p.tirou)){ p.dicaPendente = !!e.pessoas[p.tirou].desejo && !!p.enviado; if(p.dicaPendente) pend++; }
+      });
       salvar(e); desenharResultado();
       box.className = 'msg ok';
       box.textContent = mudou.size
-        ? `Salvo. ${reenviar ? reenviar + ' pessoa(s) precisam receber o link de novo (aparecem como não enviado).' : 'Os links ainda não enviados já saem com a dica.'}`
+        ? `Salvo. ${pend ? pend + ' pessoa(s) já tinham recebido o link: apareceu o botão vermelho “Mandar a dica” ao lado delas (é uma mensagem curta, o link antigo continua valendo).' : ''} Os links que você ainda não enviou já saem com a dica.`
         : 'Nada mudou.';
     };
     desenharResultado(); preencherDesejos();
