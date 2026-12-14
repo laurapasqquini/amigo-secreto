@@ -496,12 +496,18 @@
     // lista de desejos publicada junto com o site (vale também pra links já enviados)
     const desejos = fetch('desejos.json?t=' + Date.now(), {cache:'no-store'})
       .then(r => r.ok ? r.json() : {}).catch(() => ({}));
+    // nomes que foram corrigidos depois do envio (ex.: "João" -> "João Antônio")
+    const nomes = fetch('nomes.json?t=' + Date.now(), {cache:'no-store'})
+      .then(r => r.ok ? r.json() : {}).catch(() => ({}));
     $('#btnAbrir').onclick = ()=>{
       $('#rvFechado').classList.add('hidden');
       const mostrar = ()=>{
         $('#rvContagem').classList.add('hidden');
         $('#rvSub').textContent = 'Seu amigo secreto é…';
-        $('#rvNome').textContent = dados.t;
+        nomes.then(nm=>{
+          const k = Object.keys(nm).find(x => norm(x) === norm(dados.t));
+          $('#rvNome').textContent = k ? nm[k] : dados.t;
+        });
         desejos.then(mapa=>{
           const k = Object.keys(mapa).find(x => norm(x) === norm(dados.t));
           const texto = k ? mapa[k] : dados.w;
