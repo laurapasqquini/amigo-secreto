@@ -493,13 +493,20 @@
     document.title = dados.e || 'Amigo Secreto';
     $('#rvEvento').textContent = dados.e || 'Amigo Secreto';
     $('#rvOla').textContent = 'Oii, ' + dados.n.split(' ')[0] + '!';
+    // lista de desejos publicada junto com o site (vale também pra links já enviados)
+    const desejos = fetch('desejos.json?t=' + Date.now(), {cache:'no-store'})
+      .then(r => r.ok ? r.json() : {}).catch(() => ({}));
     $('#btnAbrir').onclick = ()=>{
       $('#rvFechado').classList.add('hidden');
       const mostrar = ()=>{
         $('#rvContagem').classList.add('hidden');
         $('#rvSub').textContent = 'Seu amigo secreto é…';
         $('#rvNome').textContent = dados.t;
-        if(dados.w){ const w = $('#rvDesejo'); w.textContent = '💡 Quer ganhar: ' + dados.w; w.classList.remove('hidden'); }
+        desejos.then(mapa=>{
+          const k = Object.keys(mapa).find(x => norm(x) === norm(dados.t));
+          const texto = k ? mapa[k] : dados.w;
+          if(texto){ const w = $('#rvDesejo'); w.textContent = '💡 Quer ganhar: ' + texto; w.classList.remove('hidden'); }
+        });
         if(dados.d){ const d = $('#rvDetalhes'); d.textContent = dados.d; d.classList.remove('hidden'); }
         $('#rvResultado').classList.remove('hidden');
       };
